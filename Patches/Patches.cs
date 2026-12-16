@@ -110,7 +110,7 @@ namespace MOAR.Patches
                 return true;
             }
 
-            List<BotOwner> groupMemberList = AiHelpers.GetAllMembers(__instance);
+            List<BotOwner> groupMemberList = __instance.GetAllMembers();
 
             // Plugin.LogSource.LogWarning("--------" + Settings.factionAggression.Value);
             if (Settings.factionAggression.Value || groupMemberList.Count == 1)
@@ -246,24 +246,105 @@ namespace MOAR.Patches
             }
         }
 
+        private static void AssignMarkerToZone(SpawnPointMarker marker, BotZone zone)
+        {
+            marker.BotZone = zone;
+            // In Tarkov 0.16.9 the AI spawner enumerates zone.SpawnPointMarkers,
+            // so list membership is required in addition to the BotZone reference.
+            if (!zone.SpawnPointMarkers.Contains(marker))
+            {
+                zone.SpawnPointMarkers.Add(marker);
+            }
+        }
+
         protected override MethodBase GetTargetMethod()
         {
+            // SpawnPointManagerClass.smethod_1 from <=0.16.6 was replaced by
+            // SpawnPointsCollection.FixSpawns in Tarkov 0.16.9.
             return AccessTools.Method(
-                typeof(SpawnPointManagerClass),
-                nameof(SpawnPointManagerClass.smethod_1)
+                typeof(SpawnPointsCollection),
+                nameof(SpawnPointsCollection.FixSpawns)
             );
+        }
+
+        // 0.16.9: BotOwner.StartCorePoint is resolved from the spawn point's
+        // CorePointId via AICorePointsHolder.GetCorePoint(...), and PMC cover
+        // search dereferences it (BotCoverSearchInfo.ConnectionGroupId), so
+        // an unmatched id throws inside PmcBearLayer/PmcUsecLayer.GetDecision
+        // and the bot freezes in place. MOAR's PMC points originate from
+        // Coop/player points whose scene CorePointId is 0 (no such core
+        // point), and vanilla FixParams never overwrites CorePointId from
+        // the backend params, so assign the nearest scene core point here.
+        private static void FixBotPmcCorePointIds(SpawnPointMarker[] markers)
+        {
+            try
+            {
+                var corePoints = UnityEngine.Object.FindObjectsOfType<AICorePoint>();
+                if (corePoints == null || corePoints.Length == 0)
+                    return;
+
+                var validIds = new HashSet<int>();
+                foreach (var corePoint in corePoints)
+                    validIds.Add(corePoint.Id);
+
+                var fixedCount = 0;
+                foreach (var marker in markers)
+                {
+                    var spawnPoint = marker == null ? null : marker.SpawnPoint;
+                    if (spawnPoint == null)
+                        continue;
+                    if (!spawnPoint.Categories.ContainBotPmcCategory())
+                        continue;
+                    if (validIds.Contains(spawnPoint.CorePointId))
+                        continue;
+
+                    AICorePoint nearest = null;
+                    var bestDistSqr = float.MaxValue;
+                    foreach (var corePoint in corePoints)
+                    {
+                        var distSqr = (corePoint.Position - spawnPoint.Position).sqrMagnitude;
+                        if (distSqr < bestDistSqr)
+                        {
+                            bestDistSqr = distSqr;
+                            nearest = corePoint;
+                        }
+                    }
+
+                    if (nearest == null)
+                        continue;
+
+                    spawnPoint.CorePointId = nearest.Id;
+                    fixedCount++;
+                }
+
+                if (fixedCount > 0)
+                {
+                    Plugin.LogSource.LogInfo(
+                        $"MOAR: assigned nearest scene CorePointId to {fixedCount} BotPmc spawn points"
+                    );
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.LogSource.LogWarning(
+                    $"MOAR: BotPmc CorePointId fixup failed: {ex.Message}"
+                );
+            }
         }
 
         [PatchPostfix]
         static void Postfix(ref SpawnPointMarker[] __result, SpawnPointParams[] parameters)
         {
             Plugin.LogSource.LogInfo("Attempting spawnzone updates");
-            if (
-                __result == null
-                || parameters == null
-                || __result.Length == 0
-                || parameters.Length == 0
-            )
+            if (__result == null || __result.Length == 0)
+            {
+                Plugin.LogSource.LogInfo("MOAR: We hit the error case, skipping implementation");
+                return;
+            }
+
+            FixBotPmcCorePointIds(__result);
+
+            if (parameters == null || parameters.Length == 0)
             {
                 Plugin.LogSource.LogInfo("MOAR: We hit the error case, skipping implementation");
                 return;
@@ -298,9 +379,11 @@ namespace MOAR.Patches
             for (int index = 0; index < __result.Length; index++)
             {
                 SpawnPointMarker zone = __result[index];
+                if (zone == null || zone.SpawnPoint == null)
+                    continue;
+
                 if (
-                    zone == null
-                    || zone.SpawnPoint.Categories == ESpawnCategoryMask.None
+                    zone.SpawnPoint.Categories == ESpawnCategoryMask.None
                     || zone.SpawnPoint.Categories.ContainPlayerCategory()
                 )
                 {
@@ -309,6 +392,7 @@ namespace MOAR.Patches
                         && !zone.BotZone.IsNullOrDestroyed()
                     )
                     {
+                        zone.BotZone.SpawnPointMarkers?.Remove(zone);
                         zone.BotZone = null;
                     }
                     continue;
@@ -335,14 +419,10 @@ namespace MOAR.Patches
 
                         BotZone RandomBotZone = GetNearestZone(snipeZones, botZoneName);
 
-                        int newVal =
+                        RandomBotZone._maxPersons =
                             RandomBotZone.MaxPersons > 0 ? RandomBotZone.MaxPersons + 1 : 5;
 
-                        AccessTools
-                            .Field(typeof(BotZone), "_maxPersons")
-                            .SetValue(RandomBotZone, newVal);
-
-                        zone.BotZone = RandomBotZone;
+                        AssignMarkerToZone(zone, RandomBotZone);
                     }
                     else
                     {
@@ -362,12 +442,10 @@ namespace MOAR.Patches
 
                         if (RandomBotZone.MaxPersons != -1)
                         {
-                            AccessTools
-                                .Field(typeof(BotZone), "_maxPersons")
-                                .SetValue(RandomBotZone, -1);
+                            RandomBotZone._maxPersons = -1;
                         }
 
-                        zone.BotZone = RandomBotZone;
+                        AssignMarkerToZone(zone, RandomBotZone);
                     }
                     // else
                     // {

@@ -37,14 +37,9 @@ public class BotZoneRenderer : MonoBehaviour
 
     private void Awake()
     {
-        // If DLSS or FSR are enabled, set a screen scale value
-        if (CameraClass.Instance.SSAA.isActiveAndEnabled)
-        {
-            _screenScale =
-                (float)CameraClass.Instance.SSAA.GetOutputWidth()
-                / (float)CameraClass.Instance.SSAA.GetInputWidth();
-            // Plugin.Log.LogDebug($"DLSS or FSR is enabled, scale screen offsets by {_screenScale}");
-        }
+        // NOTE: CameraClass.SSAA (DLSS/FSR upscale factor) was removed in Tarkov 0.16.9,
+        // so overlay text may be slightly misaligned when an image scaler is enabled.
+        _screenScale = 1.0f;
 
         RefreshZones();
     }

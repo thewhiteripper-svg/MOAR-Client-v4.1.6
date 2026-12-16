@@ -12,21 +12,25 @@ namespace MOAR.Helpers
             ENotificationIconType notificationType = ENotificationIconType.Quest
         )
         {
-            // new GClass2314("AirplaneDelayMessage".Localized(null), ENotificationDurationType.Default, ENotificationIconType.Default, null)
-            var currentMessage = new GClass2314(
+            NotificationManager.DisplayMessageNotification(
                 message,
                 ENotificationDurationType.Long,
                 notificationType
             );
-
-            NotificationManagerClass.DisplayNotification(currentMessage);
         }
 
         public static async void RefreshLocationInfo()
         {
-            if (PatchConstants.BackEndSession != null)
-                await PatchConstants.BackEndSession.GetLevelSettings();
-            // await PatchConstants.BackEndSession.GetWeatherAndTime();
+            try
+            {
+                if (PatchConstants.BackEndSession != null)
+                    await PatchConstants.BackEndSession.GetLevelSettings();
+                // await PatchConstants.BackEndSession.GetWeatherAndTime();
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.LogSource?.LogWarning($"RefreshLocationInfo failed: {ex.Message}");
+            }
         }
 
         public static AddSpawnRequest GetPlayersCoordinatesAndLevel()

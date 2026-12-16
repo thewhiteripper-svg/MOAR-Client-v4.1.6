@@ -827,9 +827,9 @@ namespace MOAR.Helpers
             {
                 if (currentPreset.Value != null)
                 {
-                    var current = Array
-                        .Find(PresetList, (item) => item.Name == currentPreset.Value)
-                        .Label;
+                    var current =
+                        Array.Find(PresetList, (item) => item.Name == currentPreset.Value)?.Label
+                        ?? "random";
                     var result = Routers.SetPreset(current);
                 }
                 if (!CustomUnchanged())
@@ -1023,7 +1023,9 @@ namespace MOAR.Helpers
 
         private static void OnPresetChange(object sender, EventArgs e)
         {
-            var current = Array.Find(PresetList, (item) => item.Name == currentPreset.Value).Label;
+            var current =
+                Array.Find(PresetList, (item) => item.Name == currentPreset.Value)?.Label
+                ?? "random";
             var result = Routers.SetPreset(current);
             Methods.DisplayMessage(result);
             if (current != "custom")
