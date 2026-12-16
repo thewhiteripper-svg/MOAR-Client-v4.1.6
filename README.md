@@ -38,14 +38,14 @@ What it does:
    the game folder; it has the `BepInEx/plugins/` layout).
 2. Make sure the server mod is installed (see its README in `../MOAR`).
 3. Start the server, then the game.
-4. Settings live in `BepInEx/config/MOAR.settings.cfg`. Edit them in-game
+4. Settings live in `BepInEx/config/com.dewardiandev.moar.cfg`. Edit them in-game
    with ConfigurationManager (F1) and press **Save** ("2. Custom game
    Settings") to push them to the server; changing values switches the
    preset to **Custom** automatically. **Reset** restores server defaults.
 
 ## Configuration
 
-Sections in `MOAR.settings.cfg` / the F1 menu:
+Sections in `com.dewardiandev.moar.cfg` / the F1 menu:
 
 | Section | Purpose |
 | --- | --- |
@@ -81,8 +81,11 @@ dotnet build -c Release
   `ReleaseZip/DewardianDev-MOAR-Client-<version>.zip` with the
   `BepInEx/plugins/` layout.
 - Keep `<Version>` in `MOAR.csproj` in sync with the
-  `BepInPlugin("MOAR.settings", "MOAR", "<version>")` version in `Plugin.cs`
-  and with the server mod version (`4.0.0`).
+  `BepInPlugin("com.dewardiandev.moar", "MOAR", "<version>")` version in
+  `Plugin.cs` and with the server mod version (`4.0.0`). The plugin GUID
+  must stay identical on both sides: `com.dewardiandev.moar` here and as
+  `ModGuid` in the server's `ModMetadata.cs` (also the GUID entered when
+  uploading to the Forge).
 
 ## Building the server mod
 
