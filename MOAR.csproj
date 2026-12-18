@@ -6,7 +6,7 @@
     <RootNamespace>MOAR</RootNamespace>
     <AssemblyName>MOAR</AssemblyName>
     <!-- Keep in sync with BepInPlugin version in Plugin.cs and server mod -->
-    <Version>4.0.0</Version>
+    <Version>4.0.1</Version>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

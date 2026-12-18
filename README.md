@@ -82,7 +82,7 @@ dotnet build -c Release
   `BepInEx/plugins/` layout.
 - Keep `<Version>` in `MOAR.csproj` in sync with the
   `BepInPlugin("com.dewardiandev.moar", "MOAR", "<version>")` version in
-  `Plugin.cs` and with the server mod version (`4.0.0`). The plugin GUID
+  `Plugin.cs` and with the server mod version (`4.0.1`). The plugin GUID
   must stay identical on both sides: `com.dewardiandev.moar` here and as
   `ModGuid` in the server's `ModMetadata.cs` (also the GUID entered when
   uploading to the Forge).
