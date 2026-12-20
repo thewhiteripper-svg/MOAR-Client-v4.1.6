@@ -9,7 +9,7 @@ using MOAR.Patches;
 namespace MOAR
 {
     [
-        BepInPlugin("com.dewardiandev.moar", "MOAR", "4.0.1"),
+        BepInPlugin("com.dewardiandev.moar", "MOAR", "4.0.3"),
         BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)
     ]
     public class Plugin : BaseUnityPlugin
