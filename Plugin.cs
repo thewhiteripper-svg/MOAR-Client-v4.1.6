@@ -12,8 +12,8 @@ using SPTushonka.Reflection.Patching;
 namespace MOAR
 {
     [
-        BepInPlugin("com.dewardiandev.moar", "MOAR", "5.0.0"),
-        BepInDependency("com.sptushonka.core"),
+        BepInPlugin("com.dewardiandev.moar", "MOAR", "5.0.1"),
+        BepInDependency("com.sptushonka.core", "~5.0.0"),
         BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)
     ]
     public class Plugin : BasePlugin
@@ -40,6 +40,9 @@ namespace MOAR
                 EnablePatch(new OnGameStartedPatch());
             }
             EnablePatch(new NotificationPatch());
+            EnablePatch(new RaidBotCapCapturePatch());
+            EnablePatch(new BotCapSetSettingsPatch());
+            EnablePatch(new BotCapStartPatch());
 
             // BasePlugin is not a Unity component: hotkey polling lives in a MonoBehaviour.
             AddComponent<HotkeyComponent>();

@@ -24,6 +24,9 @@ What it does:
   from player/coop points whose core id is 0; an unmatched id makes PMC
   cover search throw and the bot freezes — this fixup prevents it.
 - Optional dev spawn-point overlay (off by default; see Configuration).
+- Client-side MaxBotCap enforcement: applies the saved bot cap to the raid's
+  live bot limit. Unsaved F1 edits only apply after **Save** refreshes the
+  location data. Local raids only; not verified with Fika co-op.
 
 ## Requirements
 
@@ -83,7 +86,7 @@ dotnet build -c Release
   `BepInEx/plugins/MOAR/` layout.
 - Keep `<Version>` in `MOAR.csproj` in sync with the
   `BepInPlugin("com.dewardiandev.moar", "MOAR", "<version>")` version in
-  `Plugin.cs` and with the server mod version (`5.0.0`). The plugin GUID
+  `Plugin.cs` and with the server mod version (`5.0.1`). The plugin GUID
   must stay identical on both sides: `com.dewardiandev.moar` here and as
   `ModGuid` in the server's `ModMetadata.cs` (also the GUID entered when
   uploading to the Forge).
