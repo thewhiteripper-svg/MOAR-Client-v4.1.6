@@ -1,7 +1,9 @@
+using System;
 using Comfort.Common;
 using EFT;
 using EFT.Communications;
-using SPT.Reflection.Utils;
+using SPTushonka.Reflection.Il2Cpp;
+using SPTushonka.Reflection.Utils;
 
 namespace MOAR.Helpers
 {
@@ -15,7 +17,9 @@ namespace MOAR.Helpers
             NotificationManager.DisplayMessageNotification(
                 message,
                 ENotificationDurationType.Long,
-                notificationType
+                notificationType,
+                null,
+                true
             );
         }
 
@@ -23,11 +27,12 @@ namespace MOAR.Helpers
         {
             try
             {
-                if (PatchConstants.BackEndSession != null)
-                    await PatchConstants.BackEndSession.GetLevelSettings();
+                var backEndSession = PatchConstants.BackEndSession;
+                if (backEndSession != null)
+                    await backEndSession.GetLevelSettings().AsManaged();
                 // await PatchConstants.BackEndSession.GetWeatherAndTime();
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
                 Plugin.LogSource?.LogWarning($"RefreshLocationInfo failed: {ex.Message}");
             }

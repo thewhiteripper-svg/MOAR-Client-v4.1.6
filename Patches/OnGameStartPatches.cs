@@ -2,7 +2,7 @@
 using EFT;
 using HarmonyLib;
 using MOAR.Components;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace MOAR.Patches;
 
@@ -16,20 +16,9 @@ public class OnGameStartedPatch : ModulePatch
     [PatchPrefix]
     private static void PatchPrefix(GameWorld __instance)
     {
-        __instance.GetOrAddComponent<BotZoneRenderer>();
-    }
-}
-
-public class OnGameStartedPatch2 : ModulePatch
-{
-    protected override MethodBase GetTargetMethod()
-    {
-        return AccessTools.Method(typeof(BotZone), nameof(BotZone.Awake));
-    }
-
-    [PatchPrefix]
-    private static void PatchPrefix(GameWorld __instance)
-    {
-        __instance.GetOrAddComponent<BotZoneRenderer>();
+        if (__instance.GetComponent<BotZoneRenderer>() == null)
+        {
+            __instance.gameObject.AddComponent<BotZoneRenderer>();
+        }
     }
 }

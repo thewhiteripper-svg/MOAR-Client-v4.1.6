@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -15,6 +16,9 @@ namespace MOAR.Components;
 /// </summary>
 public class BotZoneRenderer : MonoBehaviour
 {
+    // IL2CPP creates the native object and hands the managed wrapper its pointer.
+    public BotZoneRenderer(IntPtr pointer) : base(pointer) { }
+
     private List<BotZone> _botZones = [];
     private List<SpawnPointInfo> _spawnPointInfos = [];
 
@@ -51,17 +55,21 @@ public class BotZoneRenderer : MonoBehaviour
             CreateGuiStyle();
         }
 
+        var player = _player;
+        if (player == null)
+            return;
+
         foreach (var spawnPoint in _spawnPointInfos)
         {
             var pos = spawnPoint.Position;
             var dist = Mathf.RoundToInt(
-                (spawnPoint.Position - _player.Transform.position).magnitude
+                (spawnPoint.Position - player.Transform.position).magnitude
             );
 
             if (spawnPoint.GUIContent.text.Length <= 0 || !(dist < 200f))
                 continue;
 
-            var screenPos = Camera.main!.WorldToScreenPoint(pos + (Vector3.up * 1.5f));
+            var screenPos = Camera.main.WorldToScreenPoint(pos + (Vector3.up * 1.5f));
 
             // Skip points behind the camera.
             if (screenPos.z <= 0)
@@ -199,7 +207,11 @@ public class BotZoneRenderer : MonoBehaviour
 
     private static Color CreateRandomZoneColor()
     {
-        return new Color(Random.Range(0f, 1f), Random.Range(0f, 1f), Random.Range(0f, 1f));
+        return new Color(
+            UnityEngine.Random.Range(0f, 1f),
+            UnityEngine.Random.Range(0f, 1f),
+            UnityEngine.Random.Range(0f, 1f)
+        );
     }
 
     private class SpawnPointInfo

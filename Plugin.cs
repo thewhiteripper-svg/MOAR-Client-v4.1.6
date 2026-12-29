@@ -1,153 +1,62 @@
-﻿using BepInEx;
+﻿using System;
+using System.Reflection;
+using BepInEx;
 using BepInEx.Logging;
-using Comfort.Common;
-using EFT;
-using HarmonyLib;
+using BepInEx.Unity.IL2CPP;
+using MOAR.Components;
 using MOAR.Helpers;
 using MOAR.Patches;
+using SPTushonka.Reflection.Il2Cpp;
+using SPTushonka.Reflection.Patching;
 
 namespace MOAR
 {
     [
-        BepInPlugin("com.dewardiandev.moar", "MOAR", "4.0.3"),
+        BepInPlugin("com.dewardiandev.moar", "MOAR", "5.0.0"),
+        BepInDependency("com.sptushonka.core"),
         BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)
     ]
-    public class Plugin : BaseUnityPlugin
+    public class Plugin : BasePlugin
     {
         public static ManualLogSource LogSource;
 
-        // private void Awake()
-        // {
-        //     var harmony = new Harmony("com.example.botzonepatch");
-        //     harmony.PatchAll();
-        // }
-
-        private void Start()
+        public override void Load()
         {
-            LogSource = Logger;
+            LogSource = Log;
+
+            // Register MOAR's MonoBehaviour classes (HotkeyComponent, BotZoneRenderer)
+            // with IL2CPP before any of them are added to a game object.
+            Il2CppInjection.RegisterAll(Assembly.GetExecutingAssembly(), LogSource);
 
             Settings.Init(Config);
             Routers.Init(Config);
 
-            new NoTeleportPatch().Enable();
-            new SniperPatch().Enable();
-            new AddEnemyPatch().Enable();
-            new RefreshLocation().Enable();
+            EnablePatch(new NoTeleportPatch());
+            EnablePatch(new SniperPatch());
+            EnablePatch(new AddEnemyPatch());
+            EnablePatch(new RefreshLocation());
             if (Settings.enablePointOverlay.Value)
             {
-                new OnGameStartedPatch().Enable();
+                EnablePatch(new OnGameStartedPatch());
             }
-            new NotificationPatch().Enable();
+            EnablePatch(new NotificationPatch());
+
+            // BasePlugin is not a Unity component: hotkey polling lives in a MonoBehaviour.
+            AddComponent<HotkeyComponent>();
+
+            ModulePatch.Summarise("MOAR");
         }
 
-        private void Update()
+        private static void EnablePatch(ModulePatch patch)
         {
-            if (Settings.DeleteSniperSpawn.Value.BetterIsDown())
+            try
             {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.DeleteBotSpawn("sniper");
-                    Methods.DisplayMessage(
-                        "Deleted 1 sniper spawn point from "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
+                patch.Enable();
             }
-            if (Settings.DeletePmcSpawn.Value.BetterIsDown())
+            catch (Exception ex)
             {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.DeleteBotSpawn("pmc");
-                    Methods.DisplayMessage(
-                        "Deleted 1 pmc spawn point from "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-            if (Settings.DeleteScavSpawn.Value.BetterIsDown())
-            {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.DeleteBotSpawn("scav");
-                    Methods.DisplayMessage(
-                        "Deleted 1 scav spawn point from "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-            if (Settings.DeletePlayerSpawn.Value.BetterIsDown())
-            {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.DeleteBotSpawn("player");
-                    Methods.DisplayMessage(
-                        "Deleted 1 player spawn point from "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-
-            if (Settings.AddPmcSpawn.Value.BetterIsDown())
-            {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.AddBotSpawn("pmc");
-                    Methods.DisplayMessage(
-                        "Added 1 pmc spawn point to "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-
-            if (Settings.AddScavSpawn.Value.BetterIsDown())
-            {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.AddBotSpawn("scav");
-                    Methods.DisplayMessage(
-                        "Added 1 scav spawn point to "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-
-            if (Settings.AddSniperSpawn.Value.BetterIsDown())
-            {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.AddBotSpawn("sniper");
-                    Methods.DisplayMessage(
-                        "Added 1 sniper spawn point to "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-
-            if (Settings.AddPlayerSpawn.Value.BetterIsDown())
-            {
-                if (Singleton<GameWorld>.Instance.MainPlayer != null)
-                {
-                    Routers.AddBotSpawn("player");
-                    Methods.DisplayMessage(
-                        "Added 1 player spawn point to "
-                            + Singleton<GameWorld>.Instance.MainPlayer.Location,
-                        EFT.Communications.ENotificationIconType.Default
-                    );
-                }
-            }
-
-            if (Settings.AnnounceKey.Value.BetterIsDown())
-            {
-                Methods.DisplayMessage(
-                    "Current preset is " + Routers.GetAnnouncePresetName(),
-                    EFT.Communications.ENotificationIconType.EntryPoint
+                LogSource?.LogWarning(
+                    $"MOAR: failed to enable patch {patch.GetType().Name}: {ex.Message}"
                 );
             }
         }

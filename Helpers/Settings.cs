@@ -1,8 +1,9 @@
 using System;
 using System.Linq;
-using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
+using BepInEx.Unity.IL2CPP.Configuration;
 using UnityEngine;
 
 namespace MOAR.Helpers
@@ -74,7 +75,7 @@ namespace MOAR.Helpers
         {
             _config = Config;
             Log = Plugin.LogSource;
-            IsFika = Chainloader.PluginInfos.ContainsKey("com.fika.core");
+            IsFika = IL2CPPChainloader.Instance.Plugins.ContainsKey("com.fika.core");
             ServerStoredDefaults = Routers.GetDefaultConfig();
             PresetList = Routers.GetPresetsList();
             UpdateServerStoredValues();

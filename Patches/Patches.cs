@@ -6,9 +6,9 @@ using EFT;
 using EFT.Game.Spawning;
 using EFT.UI.Matchmaker;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using MOAR.Helpers;
-using SPT.Custom.CustomAI;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace MOAR.Patches
@@ -20,7 +20,8 @@ namespace MOAR.Patches
             return AccessTools.Method(
                 typeof(BotMover),
                 nameof(BotMover.GoToPoint),
-                [
+                new[]
+                {
                     typeof(Vector3),
                     typeof(bool),
                     typeof(float),
@@ -28,7 +29,7 @@ namespace MOAR.Patches
                     typeof(bool),
                     typeof(bool),
                     typeof(bool),
-                ]
+                }
             );
         }
 
@@ -39,14 +40,18 @@ namespace MOAR.Patches
         }
     }
 
-    // MatchMakerAcceptScreen
+    // MatchMakerAcceptScreen: refresh the backend's level settings when the
+    // matchmaker screen opens (4.1 patched MatchMakerAcceptScreen.Add; 5.0 has
+    // no such method on the screen - Show(IEftSession, RaidSettings, RaidSettings)
+    // is the screen's entry point now).
     public class RefreshLocation : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
         {
             return AccessTools.Method(
                 typeof(MatchMakerAcceptScreen),
-                nameof(MatchMakerAcceptScreen.Add)
+                nameof(MatchMakerAcceptScreen.Show),
+                new[] { typeof(IEftSession), typeof(RaidSettings), typeof(RaidSettings) }
             );
         }
 
@@ -70,7 +75,7 @@ namespace MOAR.Patches
         {
             foreach (var marker in __instance.SpawnPointMarkers)
             {
-                if (marker.SpawnPoint.Categories.ContainPlayerCategory())
+                if ((marker.SpawnPoint.Categories & ESpawnCategoryMask.Player) != 0)
                     Logger.LogInfo(
                         $"marker name: {marker.SpawnPoint.Position} ID: {marker.SpawnPoint.Id}"
                     );
@@ -78,42 +83,42 @@ namespace MOAR.Patches
         }
     }
 
+    // 4.1 patched BotsGroup.AddEnemy(IPlayer, EBotEnemyCause). Both the method
+    // and EBotEnemyCause are gone in 5.0; hostility is resolved by
+    // BotGroupHostility, and AddEnemyAction is where a player is committed to
+    // the group's enemy list. Skipping it keeps same-side AI PMCs from becoming
+    // enemies of each other.
     public class AddEnemyPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
         {
-            return typeof(BotsGroup).GetMethod(
-                nameof(BotsGroup.AddEnemy),
-                BindingFlags.Public | BindingFlags.Instance
+            return AccessTools.Method(
+                typeof(BotGroupHostility),
+                nameof(BotGroupHostility.AddEnemyAction)
             );
         }
 
         [PatchPrefix]
-        protected static bool PatchPrefix(
-            BotsGroup __instance,
-            IPlayer person,
-            EBotEnemyCause cause
-        )
+        protected static bool PatchPrefix(BotGroupHostility __instance, IPlayer player)
         {
-            if (cause != EBotEnemyCause.initial)
+            if (player == null || !player.IsAI)
                 return true;
 
-            if (__instance == null || person == null || !person.IsAI)
+            var group = __instance.OwnedGroup;
+            if (group == null)
                 return true;
 
             if (
-                __instance.Side != person.Side
-                || person.Side == EPlayerSide.Savage
-                || __instance.Side == EPlayerSide.Savage
+                group.Side != player.Side
+                || player.Side == EPlayerSide.Savage
+                || group.Side == EPlayerSide.Savage
             )
             {
                 return true;
             }
 
-            List<BotOwner> groupMemberList = __instance.GetAllMembers();
-
             // Plugin.LogSource.LogWarning("--------" + Settings.factionAggression.Value);
-            if (Settings.factionAggression.Value || groupMemberList.Count == 1)
+            if (Settings.factionAggression.Value || group.MembersCount == 1)
                 return false;
 
             // Plugin.LogSource.LogWarning("--------");
@@ -223,7 +228,16 @@ namespace MOAR.Patches
             return false;
         }
 
-        public static string GetBotZoneNameById(SpawnPointParams[] spawnPoints, string id)
+        static bool HasPlayerCategory(ESpawnCategoryMask categories) =>
+            (categories & ESpawnCategoryMask.Player) != 0;
+
+        static bool HasBotPmcCategory(ESpawnCategoryMask categories) =>
+            (categories & ESpawnCategoryMask.BotPmc) != 0;
+
+        public static string GetBotZoneNameById(
+            Il2CppReferenceArray<SpawnPointParams> spawnPoints,
+            string id
+        )
         {
             foreach (var spawnPoint in spawnPoints)
             {
@@ -235,7 +249,11 @@ namespace MOAR.Patches
             return ""; // Return null if the ID is not found
         }
 
-        public static void SetBotZoneName(SpawnPointParams[] spawnPoints, string id, string newName)
+        public static void SetBotZoneName(
+            Il2CppReferenceArray<SpawnPointParams> spawnPoints,
+            string id,
+            string newName
+        )
         {
             for (int i = 0; i < spawnPoints.Length; i++)
             {
@@ -249,25 +267,24 @@ namespace MOAR.Patches
         private static void AssignMarkerToZone(SpawnPointMarker marker, BotZone zone)
         {
             marker.BotZone = zone;
-            // In Tarkov 0.16.9 the AI spawner enumerates zone.SpawnPointMarkers,
+            // In Tarkov the AI spawner enumerates zone.SpawnPointMarkers,
             // so list membership is required in addition to the BotZone reference.
-            if (!zone.SpawnPointMarkers.Contains(marker))
+            var markers = zone.SpawnPointMarkers;
+            if (markers != null && !markers.Contains(marker))
             {
-                zone.SpawnPointMarkers.Add(marker);
+                markers.Add(marker);
             }
         }
 
         protected override MethodBase GetTargetMethod()
         {
-            // SpawnPointManagerClass.smethod_1 from <=0.16.6 was replaced by
-            // SpawnPointsCollection.FixSpawns in Tarkov 0.16.9.
             return AccessTools.Method(
                 typeof(SpawnPointsCollection),
                 nameof(SpawnPointsCollection.FixSpawns)
             );
         }
 
-        // 0.16.9: BotOwner.StartCorePoint is resolved from the spawn point's
+        // BotOwner.StartCorePoint is resolved from the spawn point's
         // CorePointId via AICorePointsHolder.GetCorePoint(...), and PMC cover
         // search dereferences it (BotCoverSearchInfo.ConnectionGroupId), so
         // an unmatched id throws inside PmcBearLayer/PmcUsecLayer.GetDecision
@@ -275,11 +292,13 @@ namespace MOAR.Patches
         // Coop/player points whose scene CorePointId is 0 (no such core
         // point), and vanilla FixParams never overwrites CorePointId from
         // the backend params, so assign the nearest scene core point here.
-        private static void FixBotPmcCorePointIds(SpawnPointMarker[] markers)
+        private static void FixBotPmcCorePointIds(Il2CppReferenceArray<SpawnPointMarker> markers)
         {
             try
             {
-                var corePoints = UnityEngine.Object.FindObjectsOfType<AICorePoint>();
+                var corePoints = UnityEngine.Object.FindObjectsByType<AICorePoint>(
+                    FindObjectsSortMode.None
+                );
                 if (corePoints == null || corePoints.Length == 0)
                     return;
 
@@ -293,7 +312,7 @@ namespace MOAR.Patches
                     var spawnPoint = marker == null ? null : marker.SpawnPoint;
                     if (spawnPoint == null)
                         continue;
-                    if (!spawnPoint.Categories.ContainBotPmcCategory())
+                    if (!HasBotPmcCategory(spawnPoint.Categories))
                         continue;
                     if (validIds.Contains(spawnPoint.CorePointId))
                         continue;
@@ -333,7 +352,10 @@ namespace MOAR.Patches
         }
 
         [PatchPostfix]
-        static void Postfix(ref SpawnPointMarker[] __result, SpawnPointParams[] parameters)
+        static void Postfix(
+            ref Il2CppReferenceArray<SpawnPointMarker> __result,
+            Il2CppReferenceArray<SpawnPointParams> parameters
+        )
         {
             Plugin.LogSource.LogInfo("Attempting spawnzone updates");
             if (__result == null || __result.Length == 0)
@@ -357,7 +379,7 @@ namespace MOAR.Patches
             {
                 if (zone == null)
                     continue;
-                var botzoneExists = !zone.BotZone.IsNullOrDestroyed();
+                var botzoneExists = zone.BotZone != null;
                 if (botzoneExists)
                 {
                     if (zone.BotZone.SnipeZone)
@@ -374,7 +396,7 @@ namespace MOAR.Patches
             if (botZones.Count == 0 || snipeZones.Count == 0)
                 return;
 
-            List<BotZone> nonSniperZones = botZones.ApplyFilter(zone => !zone.SnipeZone);
+            List<BotZone> nonSniperZones = botZones.Where(zone => !zone.SnipeZone).ToList();
 
             for (int index = 0; index < __result.Length; index++)
             {
@@ -384,22 +406,26 @@ namespace MOAR.Patches
 
                 if (
                     zone.SpawnPoint.Categories == ESpawnCategoryMask.None
-                    || zone.SpawnPoint.Categories.ContainPlayerCategory()
+                    || HasPlayerCategory(zone.SpawnPoint.Categories)
                 )
                 {
                     if (
-                        zone.SpawnPoint.Categories.ContainPlayerCategory()
-                        && !zone.BotZone.IsNullOrDestroyed()
+                        HasPlayerCategory(zone.SpawnPoint.Categories)
+                        && zone.BotZone != null
                     )
                     {
-                        zone.BotZone.SpawnPointMarkers?.Remove(zone);
+                        var markers = zone.BotZone.SpawnPointMarkers;
+                        if (markers != null)
+                        {
+                            markers.Remove(zone);
+                        }
                         zone.BotZone = null;
                     }
                     continue;
                 }
 
                 // Plugin.LogSource.LogInfo("3");
-                var botzoneDoesNotExist = zone.BotZone.IsNullOrDestroyed();
+                var botzoneDoesNotExist = zone.BotZone == null;
                 // Plugin.LogSource.LogInfo("4");
                 string botZoneName = GetBotZoneNameById(parameters, zone.Id);
                 // bool isPmc = botZoneName.Contains("pmc");
@@ -428,18 +454,6 @@ namespace MOAR.Patches
                     {
                         BotZone RandomBotZone = GetNearestZone(nonSniperZones, botZoneName);
 
-                        // if (RandomBotZone.name != botZoneName)
-                        //     SetBotZoneName(parameters, zone.Id, RandomBotZone.name);
-
-                        // if (!RandomBotZone.SpawnPointMarkers.Contains(zone))
-                        // {
-                        //     RandomBotZone.SpawnPointMarkers =
-                        //     [
-                        //         .. RandomBotZone.SpawnPointMarkers,
-                        //         zone,
-                        //     ];
-                        // }
-
                         if (RandomBotZone.MaxPersons != -1)
                         {
                             RandomBotZone._maxPersons = -1;
@@ -447,10 +461,6 @@ namespace MOAR.Patches
 
                         AssignMarkerToZone(zone, RandomBotZone);
                     }
-                    // else
-                    // {
-                    //     if (zone.BotZone.name != botZoneName)
-                    //         SetBotZoneName(parameters, zone.Id, zone.BotZone.name);
                 }
             }
             Plugin.LogSource.LogInfo("Spawnszone updates complete");

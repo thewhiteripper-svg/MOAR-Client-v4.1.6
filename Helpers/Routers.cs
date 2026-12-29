@@ -1,11 +1,17 @@
 using System;
+using System.Text.Json;
 using BepInEx.Configuration;
-using Newtonsoft.Json;
 
 namespace MOAR.Helpers
 {
     internal class Routers
     {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true,
+            IncludeFields = true,
+        };
+
         // Set to false after the first failed request so we don't spam the log every call.
         private static bool _serverAvailable = true;
 
@@ -88,7 +94,7 @@ namespace MOAR.Helpers
         {
             try
             {
-                return SPT.Common.Http.RequestHandler.GetJson("/moar/currentPreset");
+                return SPTushonka.Common.Http.RequestHandler.GetJson("/moar/currentPreset");
             }
             catch (Exception ex)
             {
@@ -104,9 +110,9 @@ namespace MOAR.Helpers
                 var request = Methods.GetPlayersCoordinatesAndLevel();
                 request.type = type;
 
-                var req = SPT.Common.Http.RequestHandler.PostJson(
+                var req = SPTushonka.Common.Http.RequestHandler.PostJson(
                     "/moar/addBotSpawn",
-                    JsonConvert.SerializeObject(request)
+                    JsonSerializer.Serialize(request, JsonOptions)
                 );
 
                 return req.ToString(); // no need to parse bare strings
@@ -124,9 +130,9 @@ namespace MOAR.Helpers
             {
                 var request = Methods.GetPlayersCoordinatesAndLevel();
                 request.type = type;
-                var req = SPT.Common.Http.RequestHandler.PostJson(
+                var req = SPTushonka.Common.Http.RequestHandler.PostJson(
                     "/moar/deleteBotSpawn",
-                    JsonConvert.SerializeObject(request)
+                    JsonSerializer.Serialize(request, JsonOptions)
                 );
 
                 return req.ToString(); // no need to parse bare strings
@@ -142,7 +148,7 @@ namespace MOAR.Helpers
         {
             try
             {
-                return SPT.Common.Http.RequestHandler.GetJson("/moar/announcePreset");
+                return SPTushonka.Common.Http.RequestHandler.GetJson("/moar/announcePreset");
             }
             catch (Exception ex)
             {
@@ -174,9 +180,10 @@ namespace MOAR.Helpers
             try
             {
                 var presets =
-                    JsonConvert
-                        .DeserializeObject<GetPresetsListResponse>(
-                            SPT.Common.Http.RequestHandler.GetJson("/moar/getPresets")
+                    JsonSerializer
+                        .Deserialize<GetPresetsListResponse>(
+                            SPTushonka.Common.Http.RequestHandler.GetJson("/moar/getPresets"),
+                            JsonOptions
                         )
                         ?.data ?? [];
                 return presets.Length > 0 ? presets : OfflinePresets();
@@ -192,8 +199,9 @@ namespace MOAR.Helpers
         {
             try
             {
-                return JsonConvert.DeserializeObject<ConfigSettings>(
-                    SPT.Common.Http.RequestHandler.GetJson("/moar/getDefaultConfig")
+                return JsonSerializer.Deserialize<ConfigSettings>(
+                    SPTushonka.Common.Http.RequestHandler.GetJson("/moar/getDefaultConfig"),
+                    JsonOptions
                 ) ?? OfflineDefaults();
             }
             catch (Exception ex)
@@ -207,8 +215,9 @@ namespace MOAR.Helpers
         {
             try
             {
-                return JsonConvert.DeserializeObject<ConfigSettings>(
-                    SPT.Common.Http.RequestHandler.GetJson("/moar/getServerConfigWithOverrides")
+                return JsonSerializer.Deserialize<ConfigSettings>(
+                    SPTushonka.Common.Http.RequestHandler.GetJson("/moar/getServerConfigWithOverrides"),
+                    JsonOptions
                 ) ?? OfflineDefaults();
             }
             catch (Exception ex)
@@ -224,9 +233,9 @@ namespace MOAR.Helpers
             {
                 var request = new SetPresetRequest { Preset = preset };
 
-                var req = SPT.Common.Http.RequestHandler.PostJson(
+                var req = SPTushonka.Common.Http.RequestHandler.PostJson(
                     "/moar/setPreset",
-                    JsonConvert.SerializeObject(request)
+                    JsonSerializer.Serialize(request, JsonOptions)
                 );
 
                 return req.ToString(); // no need to parse bare strings
@@ -242,9 +251,9 @@ namespace MOAR.Helpers
         {
             try
             {
-                var req = SPT.Common.Http.RequestHandler.PostJson(
+                var req = SPTushonka.Common.Http.RequestHandler.PostJson(
                     "/moar/setOverrideConfig",
-                    JsonConvert.SerializeObject(configs)
+                    JsonSerializer.Serialize(configs, JsonOptions)
                 );
 
                 return true; // no need to parse bare strings
